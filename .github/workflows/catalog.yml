@@ -1,0 +1,39 @@
+name: RadioZel metadata
+on:
+  push:
+    branches: [main]
+    paths: ['publish.py', '.github/workflows/catalog.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: radiozel-catalog
+  cancel-in-progress: false
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Fetch and verify public metadata only
+        run: |
+          set -eu
+          python3 -IB publish.py update
+          python3 -IB publish.py verify
+      - name: Commit only the catalog, never rewrite history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git add -- v1 inventory.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update verified CC0 metadata'
+          gh auth setup-git
+          git push origin HEAD:main
